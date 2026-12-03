@@ -300,7 +300,7 @@ async function renderRoute(initial = false) {
     $('#section-view').classList.add('entering');
   } else {
     $('#section-content').replaceChildren();
-    document.title = 'Михаил Борознов (MishGun) — стихи, музыка и проекты';
+    document.title = 'Михаил Борознов (MishGun, Мишган) — стихи, музыка и проекты';
   }
   window.scrollTo({ top:0, behavior:'instant' });
   cancelSocialFlip();
