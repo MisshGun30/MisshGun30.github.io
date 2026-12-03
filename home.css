@@ -349,7 +349,7 @@ body.in-garden .garden-haze {
 }
 .home[data-layout-ready=true] .home-right,
 .home[data-layout-ready=true] .home-left {
-  transition: top .7s cubic-bezier(.22,.68,.25,1), left .5s cubic-bezier(.22,.68,.25,1);
+  transition: top .7s cubic-bezier(.22,.68,.25,1);
 }
 .home[data-layout-ready=true] { transition: height .7s cubic-bezier(.22,.68,.25,1), min-height .7s cubic-bezier(.22,.68,.25,1); }
 .home .wheel-disc { transition: transform 1s cubic-bezier(.2,.75,.2,1); }
@@ -384,6 +384,10 @@ html[data-input=pointer] :focus { outline: none; }
    применяем новую целиком, не проводя большую карточку сквозь колесо. */
 .home[data-layout-jump] :is(.wheel-wrap, .wheel-selection, .home-right, .home-left),
 .home[data-layout-jump] { transition: none !important; }
+/* После завершения переноса это уже одна вертикальная колонка: её размеры
+   следуют окну сразу, чтобы перенос строк не столкнул карточку с диском. */
+.home[data-stack-progress="1.000"] :is(.wheel-wrap, .wheel-selection, .home-right, .home-left),
+.home[data-stack-progress="1.000"] { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .home, .home .wheel-wrap, .home .wheel-selection, .home .home-right,
   .home .home-left, .home .wheel-disc, .home .wheel-item { transition: none !important; }

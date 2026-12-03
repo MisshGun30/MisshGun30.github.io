@@ -479,6 +479,10 @@ function layoutHome() {
   const heightLimit = viewportBlend ? availableHeight / (850 * viewportBlend) : Infinity;
   const widthLimit = viewportBlend ? (width - 32) / (1240 * viewportBlend) : Infinity;
   let scale = Math.min(1.1, .48 + width / 2800, (width - 24) / 650, heightLimit, widthLimit) * (.92 + .08 * smooth((width - 700) / 120));
+  // На низком окне оставляем прокрутку вместо бесконечного уменьшения карточки:
+  // текст имеет минимальный кегль и при сужении сам увеличивает её высоту.
+  const minimumScale = Math.min(.55, (.48 + width / 2800) * .92, (width - 24) / 650 * .92);
+  scale = Math.max(minimumScale, scale);
   const portrait = $('.portrait');
   const angle = Math.PI / 60;
   const applyScale = () => {
@@ -492,9 +496,11 @@ function layoutHome() {
     for (let pass = 0; pass < 4; pass++) {
       const cardHeight = portrait.offsetHeight * Math.cos(angle) + portrait.offsetWidth * Math.sin(angle);
       const heading = $('.home-left').getBoundingClientRect();
-      const needed = Math.max(800 * scale, cardHeight + heading.height + 24 * scale) + 32 * scale;
+      const needed = Math.max(800 * scale, cardHeight + heading.height + 24 * scale) + 56 * scale;
       if (needed * viewportBlend <= availableHeight) break;
-      scale *= availableHeight / (needed * viewportBlend);
+      const nextScale = Math.max(minimumScale, scale * availableHeight / (needed * viewportBlend));
+      if (nextScale === scale) break;
+      scale = nextScale;
       applyScale();
     }
   }
@@ -527,21 +533,22 @@ function layoutHome() {
   const naturalCardCenter = cardHeading
     ? Math.max(titleHeight + 24 * scale + card.height / 2 + 28 * scale, diameter / 2 + 28 * scale)
     : introBottom + 36 * scale + Math.max(diameter / 2, card.height / 2);
-  const cardCenter = naturalCardCenter + ((availableHeight + titleHeight + 24 * scale) / 2 - naturalCardCenter) * fitAmount;
-  const fullDrop = card.height / 2 + diameter / 2 + 44 * scale;
+  const minimumCardCenter = titleHeight + 24 * scale + card.height / 2 + 28 * scale;
+  const cardCenter = Math.max(minimumCardCenter, naturalCardCenter + ((availableHeight + titleHeight + 24 * scale) / 2 - naturalCardCenter) * fitAmount);
+  const fullDrop = card.height / 2 + diameter / 2 + 68 * scale;
   const textTopOffset = Math.min(parseFloat(labelStyle.top)-textBounds.labelHeight/2,parseFloat(captionStyle.top)-textBounds.captionHeight/2);
   const clearDrop = Math.min(fullDrop, card.height / 2 + 10 - textTopOffset);
   // Первые 10px сближения освобождают место для текста, затем опускается весь диск.
   const clearProgress = Math.max(0, Math.min(1, (10 - textGap) / 10));
   const clearEased = clearProgress * clearProgress * (3 - 2 * clearProgress);
   const naturalWheelCenter = cardCenter + clearEased * clearDrop + eased * (fullDrop - clearDrop);
-  const wheelCenter = naturalWheelCenter + (availableHeight / 2 - naturalWheelCenter) * fitAmount;
+  const wheelCenter = Math.max(diameter / 2 + 28 * scale, naturalWheelCenter + (availableHeight / 2 - naturalWheelCenter) * fitAmount);
   home.style.setProperty('--card-left', `${cardLeft}px`);
   home.style.setProperty('--card-center', `${cardCenter}px`);
   home.style.setProperty('--heading-top', `${cardCenter - card.height / 2 - titleHeight - 24 * scale}px`);
   home.style.setProperty('--wheel-center', `${wheelCenter.toFixed(3)}px`);
   const sceneBottom = Math.max(cardCenter + card.height / 2, wheelCenter + diameter / 2);
-  home.style.setProperty('--scene-height', `${Math.ceil(Math.max(availableHeight * fitAmount, sceneBottom + 46 * scale * (1 - fitAmount)))}px`);
+  home.style.setProperty('--scene-height', `${Math.ceil(Math.max(availableHeight * fitAmount, sceneBottom + Math.max(16, 46 * (1 - fitAmount)) * scale))}px`);
   home.dataset.stackProgress = progress.toFixed(3);
   home.dataset.textGap = textGap.toFixed(2);
   home.dataset.maxSelectionWidth = textBounds.width.toFixed(2);
