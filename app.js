@@ -473,37 +473,19 @@ function layoutHome() {
   const width = home.clientWidth;
   const smooth = value => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
   const viewportBlend = smooth((width - 880) / 220);
-  const availableHeight = document.documentElement.clientHeight - $('.site-header').offsetHeight - $('.site-footer').offsetHeight;
-  // На широком экране масштаб ограничивает весь доступный экран, включая footer.
-  // Заголовок с карточкой и колесо центрируются независимо, освобождая место.
-  const heightLimit = viewportBlend ? availableHeight / (850 * viewportBlend) : Infinity;
-  const widthLimit = viewportBlend ? (width - 32) / (1240 * viewportBlend) : Infinity;
-  let scale = Math.min(1.1, .48 + width / 2800, (width - 24) / 650, heightLimit, widthLimit) * (.92 + .08 * smooth((width - 700) / 120));
-  // На низком окне оставляем прокрутку вместо бесконечного уменьшения карточки:
-  // текст имеет минимальный кегль и при сужении сам увеличивает её высоту.
-  const minimumScale = Math.min(.55, (.48 + width / 2800) * .92, (width - 24) / 650 * .92);
-  scale = Math.max(minimumScale, scale);
+  const viewportHeight = document.documentElement.clientHeight;
+  const availableHeight = viewportHeight - $('.site-header').offsetHeight - $('.site-footer').offsetHeight;
+  // Высота задаёт постоянный предел масштаба при изменении ширины.
+  // Запас по высоте учитывает шапку, подвал и минимальные размеры подписи.
+  const minimumScale = matchMedia('(pointer: coarse)').matches ? .8 : .55;
+  const shortWindowReserve = Math.max(0, (768 - viewportHeight) / 2);
+  const heightLimit = Math.max(minimumScale, (viewportHeight - 208 - shortWindowReserve) / 820);
+  const sideBySideLimit = Math.max(.80, (width - 32) / 1240);
+  const widthLimit = Math.min(1.1, .48 + width / 2800 + .22 * viewportBlend, sideBySideLimit, (width - 24) / 650)
+    * (.92 + .08 * smooth((width - 700) / 120));
+  const scale = Math.min(widthLimit, heightLimit);
   const portrait = $('.portrait');
   const angle = Math.PI / 60;
-  const applyScale = () => {
-    home.style.setProperty('--scene-scale', scale);
-    home.style.setProperty('--wheel-size', `${800 * scale}px`);
-  };
-  applyScale();
-  // Высота белого поля зависит от переноса текста. Измеряем реальную карточку,
-  // чтобы на мониторе подпись не вытеснила её за нижний край экрана.
-  if (viewportBlend && home.dataset.headingLayout === 'card') {
-    for (let pass = 0; pass < 4; pass++) {
-      const cardHeight = portrait.offsetHeight * Math.cos(angle) + portrait.offsetWidth * Math.sin(angle);
-      const heading = $('.home-left').getBoundingClientRect();
-      const needed = Math.max(800 * scale, cardHeight + heading.height + 24 * scale) + 56 * scale;
-      if (needed * viewportBlend <= availableHeight) break;
-      const nextScale = Math.max(minimumScale, scale * availableHeight / (needed * viewportBlend));
-      if (nextScale === scale) break;
-      scale = nextScale;
-      applyScale();
-    }
-  }
   const diameter = 800 * scale;
   const visible = diameter * .45;
   const cardWidth = diameter * .67;
@@ -527,14 +509,18 @@ function layoutHome() {
   // Ускорение/торможение при переносе без скачка на фиксированном breakpoint.
   const eased = progress * progress * (3 - 2 * progress);
   const cardHeading = home.dataset.headingLayout === 'card';
-  const titleHeight = $('.home-left').getBoundingClientRect().height;
-  const introBottom = $('.home-left').getBoundingClientRect().bottom - home.getBoundingClientRect().top;
+  const heading = $('.home-left');
+  const headingBounds = heading.getBoundingClientRect();
+  const titleHeight = headingBounds.height + (heading.offsetHeight - headingBounds.height) * viewportBlend;
+  const introBottom = headingBounds.bottom - home.getBoundingClientRect().top;
   const fitAmount = cardHeading ? viewportBlend * (1 - eased) : 0;
+  const headingGap = (24 - 8 * fitAmount) * scale;
+  const topPadding = (28 - 10 * fitAmount) * scale;
+  const minimumCardCenter = titleHeight + headingGap + card.height / 2 + topPadding;
   const naturalCardCenter = cardHeading
-    ? Math.max(titleHeight + 24 * scale + card.height / 2 + 28 * scale, diameter / 2 + 28 * scale)
+    ? Math.max(minimumCardCenter, diameter / 2 + topPadding)
     : introBottom + 36 * scale + Math.max(diameter / 2, card.height / 2);
-  const minimumCardCenter = titleHeight + 24 * scale + card.height / 2 + 28 * scale;
-  const cardCenter = Math.max(minimumCardCenter, naturalCardCenter + ((availableHeight + titleHeight + 24 * scale) / 2 - naturalCardCenter) * fitAmount);
+  const cardCenter = Math.max(minimumCardCenter, naturalCardCenter + ((availableHeight + titleHeight + headingGap) / 2 - naturalCardCenter) * fitAmount);
   const fullDrop = card.height / 2 + diameter / 2 + 68 * scale;
   const textTopOffset = Math.min(parseFloat(labelStyle.top)-textBounds.labelHeight/2,parseFloat(captionStyle.top)-textBounds.captionHeight/2);
   const clearDrop = Math.min(fullDrop, card.height / 2 + 10 - textTopOffset);
@@ -542,10 +528,10 @@ function layoutHome() {
   const clearProgress = Math.max(0, Math.min(1, (10 - textGap) / 10));
   const clearEased = clearProgress * clearProgress * (3 - 2 * clearProgress);
   const naturalWheelCenter = cardCenter + clearEased * clearDrop + eased * (fullDrop - clearDrop);
-  const wheelCenter = Math.max(diameter / 2 + 28 * scale, naturalWheelCenter + (availableHeight / 2 - naturalWheelCenter) * fitAmount);
+  const wheelCenter = Math.max(diameter / 2 + topPadding, naturalWheelCenter + (availableHeight / 2 - naturalWheelCenter) * fitAmount);
   home.style.setProperty('--card-left', `${cardLeft}px`);
   home.style.setProperty('--card-center', `${cardCenter}px`);
-  home.style.setProperty('--heading-top', `${cardCenter - card.height / 2 - titleHeight - 24 * scale}px`);
+  home.style.setProperty('--heading-top', `${cardCenter - card.height / 2 - titleHeight - headingGap}px`);
   home.style.setProperty('--wheel-center', `${wheelCenter.toFixed(3)}px`);
   const sceneBottom = Math.max(cardCenter + card.height / 2, wheelCenter + diameter / 2);
   home.style.setProperty('--scene-height', `${Math.ceil(Math.max(availableHeight * fitAmount, sceneBottom + Math.max(16, 46 * (1 - fitAmount)) * scale))}px`);
