@@ -471,13 +471,33 @@ function layoutHome() {
   const home = $('#home');
   if (home.hidden && !home.classList.contains('social-returning')) return;
   const width = home.clientWidth;
-  const desktop = width >= 1000;
+  const smooth = value => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
+  const viewportBlend = smooth((width - 880) / 220);
   const availableHeight = document.documentElement.clientHeight - $('.site-header').offsetHeight - $('.site-footer').offsetHeight;
   // На широком экране масштаб ограничивает весь доступный экран, включая footer.
   // Заголовок с карточкой и колесо центрируются независимо, освобождая место.
-  const heightLimit = desktop ? availableHeight / 850 : Infinity;
-  const widthLimit = desktop ? (width - 32) / 1240 : Infinity;
-  const scale = Math.min(1.1, .48 + width / 2800, (width - 24) / 650, heightLimit, widthLimit) * (width < 760 ? .92 : 1);
+  const heightLimit = viewportBlend ? availableHeight / (850 * viewportBlend) : Infinity;
+  const widthLimit = viewportBlend ? (width - 32) / (1240 * viewportBlend) : Infinity;
+  let scale = Math.min(1.1, .48 + width / 2800, (width - 24) / 650, heightLimit, widthLimit) * (.92 + .08 * smooth((width - 700) / 120));
+  const portrait = $('.portrait');
+  const angle = Math.PI / 60;
+  const applyScale = () => {
+    home.style.setProperty('--scene-scale', scale);
+    home.style.setProperty('--wheel-size', `${800 * scale}px`);
+  };
+  applyScale();
+  // Высота белого поля зависит от переноса текста. Измеряем реальную карточку,
+  // чтобы на мониторе подпись не вытеснила её за нижний край экрана.
+  if (viewportBlend && home.dataset.headingLayout === 'card') {
+    for (let pass = 0; pass < 4; pass++) {
+      const cardHeight = portrait.offsetHeight * Math.cos(angle) + portrait.offsetWidth * Math.sin(angle);
+      const heading = $('.home-left').getBoundingClientRect();
+      const needed = Math.max(800 * scale, cardHeight + heading.height + 24 * scale) + 32 * scale;
+      if (needed * viewportBlend <= availableHeight) break;
+      scale *= availableHeight / (needed * viewportBlend);
+      applyScale();
+    }
+  }
   const diameter = 800 * scale;
   const visible = diameter * .45;
   const cardWidth = diameter * .67;
@@ -486,8 +506,6 @@ function layoutHome() {
   home.style.setProperty('--wheel-size', `${diameter}px`);
   home.style.setProperty('--intro-left', `${introLeft}px`);
   home.style.setProperty('--intro-width', `${Math.min(510 * scale, width - introLeft - 24)}px`);
-  const portrait = $('.portrait');
-  const angle = Math.PI / 60;
   const card = { width: portrait.offsetWidth * Math.cos(angle) + portrait.offsetHeight * Math.sin(angle),
     height: portrait.offsetHeight * Math.cos(angle) + portrait.offsetWidth * Math.sin(angle) };
   const protrusion = (card.width - cardWidth) / 2;
@@ -505,24 +523,25 @@ function layoutHome() {
   const cardHeading = home.dataset.headingLayout === 'card';
   const titleHeight = $('.home-left').getBoundingClientRect().height;
   const introBottom = $('.home-left').getBoundingClientRect().bottom - home.getBoundingClientRect().top;
-  const fitViewport = desktop && progress === 0 && cardHeading;
-  const cardCenter = fitViewport
-    ? (availableHeight + titleHeight + 24 * scale) / 2
-    : cardHeading
+  const fitAmount = cardHeading ? viewportBlend * (1 - eased) : 0;
+  const naturalCardCenter = cardHeading
     ? Math.max(titleHeight + 24 * scale + card.height / 2 + 28 * scale, diameter / 2 + 28 * scale)
     : introBottom + 36 * scale + Math.max(diameter / 2, card.height / 2);
+  const cardCenter = naturalCardCenter + ((availableHeight + titleHeight + 24 * scale) / 2 - naturalCardCenter) * fitAmount;
   const fullDrop = card.height / 2 + diameter / 2 + 44 * scale;
   const textTopOffset = Math.min(parseFloat(labelStyle.top)-textBounds.labelHeight/2,parseFloat(captionStyle.top)-textBounds.captionHeight/2);
   const clearDrop = Math.min(fullDrop, card.height / 2 + 10 - textTopOffset);
   // Первые 10px сближения освобождают место для текста, затем опускается весь диск.
   const clearProgress = Math.max(0, Math.min(1, (10 - textGap) / 10));
   const clearEased = clearProgress * clearProgress * (3 - 2 * clearProgress);
-  const wheelCenter = fitViewport ? availableHeight / 2 : cardCenter + clearEased * clearDrop + eased * (fullDrop - clearDrop);
+  const naturalWheelCenter = cardCenter + clearEased * clearDrop + eased * (fullDrop - clearDrop);
+  const wheelCenter = naturalWheelCenter + (availableHeight / 2 - naturalWheelCenter) * fitAmount;
   home.style.setProperty('--card-left', `${cardLeft}px`);
   home.style.setProperty('--card-center', `${cardCenter}px`);
   home.style.setProperty('--heading-top', `${cardCenter - card.height / 2 - titleHeight - 24 * scale}px`);
   home.style.setProperty('--wheel-center', `${wheelCenter.toFixed(3)}px`);
-  home.style.setProperty('--scene-height', `${fitViewport ? availableHeight : Math.ceil(Math.max(cardCenter + card.height / 2, wheelCenter + diameter / 2) + 46 * scale)}px`);
+  const sceneBottom = Math.max(cardCenter + card.height / 2, wheelCenter + diameter / 2);
+  home.style.setProperty('--scene-height', `${Math.ceil(Math.max(availableHeight * fitAmount, sceneBottom + 46 * scale * (1 - fitAmount)))}px`);
   home.dataset.stackProgress = progress.toFixed(3);
   home.dataset.textGap = textGap.toFixed(2);
   home.dataset.maxSelectionWidth = textBounds.width.toFixed(2);
@@ -531,9 +550,18 @@ function layoutHome() {
 let layoutFrame;
 function scheduleHomeLayout() { cancelAnimationFrame(layoutFrame); layoutFrame = requestAnimationFrame(layoutHome); }
 let homeLayoutWidth = innerWidth;
+let homeLayoutHeight = innerHeight;
+let layoutJumpReset;
 window.addEventListener('resize', () => {
   if (innerWidth === homeLayoutWidth && matchMedia('(pointer:coarse)').matches) return;
+  if (Math.abs(innerWidth - homeLayoutWidth) > 240 || Math.abs(innerHeight - homeLayoutHeight) > 200) {
+    const home = $('#home');
+    home.dataset.layoutJump = 'true';
+    clearTimeout(layoutJumpReset);
+    layoutJumpReset = setTimeout(() => { delete home.dataset.layoutJump; }, 100);
+  }
   homeLayoutWidth = innerWidth;
+  homeLayoutHeight = innerHeight;
   scheduleHomeLayout();
 });
 $('.portrait img').addEventListener('load', scheduleHomeLayout);

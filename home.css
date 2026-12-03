@@ -363,6 +363,27 @@ body.in-garden .garden-haze {
 html[data-input=pointer] :focus { outline: none; }
 [tabindex="-1"]:focus { outline: none; }
 .garden, #petals, #petals-back { bottom: auto; height: var(--garden-viewport-height, 100lvh); }
+/* Белое поле растёт вместе с подписью, в том числе в клоне переворота соцсетей. */
+.home-right .portrait figcaption {
+  height: auto;
+  min-height: calc(59px * var(--scene-scale));
+  padding: max(12px, calc(16px * var(--scene-scale))) max(6px, calc(10px * var(--scene-scale)));
+  align-items: flex-start;
+  gap: 12px;
+  font-size: max(13px, calc(15px * var(--scene-scale)));
+}
+.portrait-copy { flex: 1; min-width: 0; }
+.portrait-intro {
+  margin: 10px 0 0;
+  font: inherit;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+.home-right .portrait-heart { flex: none; align-self: flex-end; font-size: 27px; line-height: 1; }
+/* После максимизации/поворота окна старая геометрия уже не помещается:
+   применяем новую целиком, не проводя большую карточку сквозь колесо. */
+.home[data-layout-jump] :is(.wheel-wrap, .wheel-selection, .home-right, .home-left),
+.home[data-layout-jump] { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .home, .home .wheel-wrap, .home .wheel-selection, .home .home-right,
   .home .home-left, .home .wheel-disc, .home .wheel-item { transition: none !important; }
